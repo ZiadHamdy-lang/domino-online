@@ -9,7 +9,7 @@ const MAX_SPECS = 4;
 function createDomino(opts) {
   const O = Object.assign({
     target: 101, botDelay: 1400, pickDelay: 800, awayLimit: 30000,
-    nextDelay: 30000, revealDelay: 4500, redealDoubles: 5,
+    nextDelay: 30000, revealDelay: 4500, redealDoubles: 5, teamVote: false,
     now: () => Date.now(), rand: n => Math.floor(Math.random() * n)
   }, opts);
   const rand = O.rand;
@@ -68,9 +68,9 @@ function createDomino(opts) {
     Object.assign(room, { scores: new Array(teamCount(room)).fill(0), round: 0, starter: null, match: room.match + 1, rot: null, teams: null,
       pile: null, takenBy: null, hands: null, log: [], result: null, turn: -1 });
   }
-  /* بداية جيم جديد: في ٢ ضد ٢ الأول نصوّت الفرق تتعمل إزاي */
+  /* بداية جيم جديد: الفرق بالكراسي (اللي قدامك شريكك). تصويت الفرق مقفول إلا لو teamVote اتفتح */
   function newMatch(room) {
-    if (room.size !== 4) return startMatch(room);
+    if (room.size !== 4 || !O.teamVote) return startMatch(room);
     setupMatch(room);
     room.phase = 'teams';
     room.teams = { stage: 'vote', votes: {}, picks: {}, draws: {}, pile: null, until: 0, botAt: 0, order: null };
