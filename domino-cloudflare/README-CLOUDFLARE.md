@@ -24,3 +24,7 @@ npm run dev
 - `/api/create`, `/api/join`, `/api/action`, `/api/config`, and `/api/events` are handled by the Worker and Durable Objects.
 - The online transport changed from Server-Sent Events to WebSockets. The local-vs-bot mode remains browser-local.
 - Free-plan limits apply. Durable Objects and Workers have usage quotas; check the current Cloudflare plan limits before public launch.
+
+
+## تحديث v9
+تم دمج تحديثات واجهة v9 مع اتصال WebSocket الخاص بـ Cloudflare Worker. ارفع محتويات هذا المجلد إلى مجلد `domino-cloudflare` في GitHub ثم انتظر النشر التلقائي.
