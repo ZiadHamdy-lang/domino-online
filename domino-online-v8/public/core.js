@@ -9,7 +9,7 @@ const MAX_SPECS = 4;
 function createDomino(opts) {
   const O = Object.assign({
     target: 101, botDelay: 1400, pickDelay: 800, awayLimit: 30000,
-    nextDelay: 30000, revealDelay: 4500, redealDoubles: 5, teamVote: false,
+    nextDelay: 30000, revealDelay: 4500, redealDoubles: 5, redealSuit: 6, teamVote: false,
     now: () => Date.now(), rand: n => Math.floor(Math.random() * n)
   }, opts);
   const rand = O.rand;
@@ -145,15 +145,24 @@ function createDomino(opts) {
     return free.length ? free[rand(free.length)] : -1;
   }
   /* خمس دُشش أو أكتر في ورق البداية: الدور يتقلب، واللي بعده يبدأه صاحب أكبر دَش */
+  /* الدور يتقلب لو حد اتوزع له ٥ دُشش، أو ٦ ورقات أو أكتر فيهم نفس الرقم */
+  function badHand(h) {
+    const doubles = h.filter(id => TILES[id][0] === TILES[id][1]);
+    if (doubles.length >= O.redealDoubles) return { num: null, list: doubles.sort((a, b) => TILES[a][0] - TILES[b][0]) };
+    for (let n = 0; n <= 6; n++) {
+      const same = h.filter(id => TILES[id].includes(n));
+      if (same.length >= O.redealSuit) return { num: n, list: same };
+    }
+    return null;
+  }
   function redeal(room) {
-    const doubles = h => h.filter(id => TILES[id][0] === TILES[id][1]);
-    const seat = room.hands.findIndex(h => doubles(h).length >= O.redealDoubles);
+    const seat = room.hands.findIndex(h => badHand(h));
     if (seat < 0) return false;
-    const list = doubles(room.hands[seat]).sort((a, b) => TILES[a][0] - TILES[b][0]);
+    const { num, list } = badHand(room.hands[seat]);
     room.starter = null; room.opener = null; room.bone = null; room.turn = -1;
-    room.result = { why: 'redeal', seat, doubles: list, winTeam: -1, points: 0, over: false };
+    room.result = { why: 'redeal', seat, num, doubles: list, winTeam: -1, points: 0, over: false };
     room.phase = 'roundEnd'; room.endAt = O.now();
-    say(room, seat, 'معايا ' + list.length + ' دُشش، الدور يتقلب!', 'info');
+    say(room, seat, 'معايا ' + (num === null ? list.length + ' دُشش' : list.length + ' ورقات فيهم ' + num) + '، الدور يتقلب!', 'info');
     return true;
   }
   function deal(room) {
