@@ -131,6 +131,13 @@ body.standalone .fsb{display:none!important}
 #placeRow button i{display:block;font-style:normal;font-size:20px}
 #placeRow button[aria-pressed="true"]{border-color:#ffd45c;color:#ffd45c}
 @media (max-height:520px){#placeRow{margin-top:4px}#placeRow button i{display:none}}
+#specBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + env(safe-area-inset-bottom));width:min(430px,calc(100% - 20px));z-index:7;direction:rtl;text-align:center;background:rgba(14,9,26,.92);border:1px solid #6d5a8f;border-radius:14px;padding:9px 10px;color:#fff;pointer-events:auto}
+#specBar[hidden]{display:none}
+#specBar b{display:block;color:#ffd45c;font-size:15px;margin-bottom:6px}
+#specBar span{display:block;font-size:13px}
+#specBar .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#specBar button{flex:1;min-width:110px;font:inherit;font-weight:900;font-size:15px;padding:9px;border-radius:10px;border:1px solid #ffd45c;background:#ffd45c;color:#231500;cursor:pointer}
+@media (min-aspect-ratio:115/100){#specBar{width:min(340px,50%)}}
 </style></head>
 <body>
 <div id="stage"><canvas id="c" tabindex="0"></canvas></div>
@@ -140,6 +147,7 @@ body.standalone .fsb{display:none!important}
 <div class="ui" id="msg" hidden role="status"></div>
 <div class="ui" id="actions"><button id="aL" hidden></button><button id="aD" hidden>اسحب</button><button id="aR" hidden></button></div>
 <div class="ui screen" id="menu"><h1>دومينو <span>الحارة</span></h1><p>أول واحد أو فريق يوصل ١٠١ نقطة يكسب</p><div class="gender" role="group" aria-label="شخصيتك"></div><button class="big" id="b1">١ ضد ١</button><button class="big" id="b3">٣ لاعبين (كل واحد لوحده)</button><button class="big" id="b2">٢ ضد ٢</button><button class="big" id="bOn">🌐 العب أونلاين</button><div id="placeRow" role="group" aria-label="المكان"></div><p>اسحب القطعة لفوق عشان تلعبها، واسحب في الفاضي عشان تلف الكاميرا</p></div>
+<div class="ui" id="specBar" hidden></div>
 <div class="ui" id="endBar" hidden></div>
 <div class="ui screen" id="end" hidden><h2></h2><p></p><div class="box" id="eExtra"></div><button class="big" id="eMenu">القائمة</button></div>
 <div class="ui screen" id="online" hidden>
@@ -499,6 +507,10 @@ function createDomino(opts) {
       case 'watch':
         if (room.phase !== 'lobby' || room.specs.includes(p) || room.specs.length >= MAX_SPECS) return false;
         detach(room, p); room.specs.push(p); return true;
+      case 'take': // مشاهد ينزل يلعب مكان بوت وسط الجيم، بنفس ورقه ونقطه
+        if (!['picking', 'playing', 'roundEnd'].includes(room.phase) || s >= 0 || !Number.isInteger(d.seat) || !room.seats[d.seat] || !room.seats[d.seat].bot) return false;
+        say(room, -1, p.name + ' قعد مكان ' + room.seats[d.seat].name, 'info');
+        detach(room, p); room.seats[d.seat] = p; return true;
       case 'gender':
         if (room.phase !== 'lobby' || (d.gender !== 'm' && d.gender !== 'f')) return false;
         p.gender = d.gender; return true;
@@ -802,7 +814,7 @@ function pickSlot(slot){if(pickBusy||!o.pile||!o.pile.can||!o.net)return;pickBus
 function netAct(d){o.busy=!0,o.net(d).then(ok=>{ok||(o.busy=!1)})}
 const tl=id=>"["+$[id][0]+"|"+$[id][1]+"]";
 // كل تحديث من السيرفر (أو من اللعب المحلي) بيتطبق هنا، وكرسيك دايمًا تحت
-function sync(V){o.lastV=V;let n=V.size,spec=V.you<0,me2=spec?0:V.you,loc=s=>(s-me2+n)%n,key=V.code+":"+V.match+":"+V.round,now=performance.now(),fresh=o.netKey!==key;
+function sync(V){o.lastV=V;let n=V.size,spec=V.you<0,me2=spec?0:V.you,loc=s=>(s-me2+n)%n,key=V.code+":"+V.match+":"+V.round+":"+V.you,now=performance.now(),fresh=o.netKey!==key;
  if(fresh){N0(),o.netKey=key,o.mode=n===2?"1v1":n===3?"3p":"2v2",o.demo=!1;let spots=n===2?["bottom","top"]:n===3?["bottom","right","left"]:["bottom","right","top","left"];o.seats=spots.map(sp=>({name:"",spot:sp,hand:[],order:[],disp:{},bubble:null}));o.placed=[],o.armL=null,o.armR=null,o.sel=null,o.roundResult=null,o.endPhase=null,o.reveal=null,o.boardScale=1.32,o.boardTarget=1.32,o.pendingSide=!1,o.meBubble=null,o.flies=[],o.pile=null,o.drawMode=!1,o.prevMask=V.pile.slice(),o.netEv=V.events.length?V.events[V.events.length-1].n:0,o.phase="picking",cam.introAt=now,V.log.length<1&&Snd.play("shuffle")}
  o.spec=spec;
  for(let s=0;s<n;s++){let q=V.players[s],st=o.seats[loc(s)];st.name=q?q.name+(q.online?"":" (فصل)"):"",st.look=lookFor(q,s),st.talking=!!(q&&q.talking)}
@@ -1081,6 +1093,8 @@ let me=null,room=null,local=null,stream=null,last=null,hud={phase:"menu"},endSou
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const seat={get(){try{return JSON.parse(sessionStorage.getItem('dominoRoom'))}catch(e){return null}},set(v){try{v?sessionStorage.setItem('dominoRoom',JSON.stringify(v)):sessionStorage.removeItem('dominoRoom')}catch(e){}}};
 let gender=store.get('dominoGender')==='f'?'f':'m';
+/* رقم عشوائي للمتصفح ده، عشان لو فتحت اللينك تاني ترجع لنفس مكانك */
+const deviceId=(()=>{let d=store.get('dom.dev');if(!/^[a-z0-9]{12,40}$/.test(d||'')){d=Array.from({length:20},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[Math.random()*36|0]).join('');store.set('dom.dev',d)}return d})();
 micMode=store.get('dominoMic')==='open'?'open':'hold';
 const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
 const button=(text,fn,cls='big')=>{const b=node('button',cls,text);b.type='button';b.onclick=fn;return b};
@@ -1125,7 +1139,7 @@ function drawEnd(v){
   const stamp=v.code+v.match+':'+v.round+hud.phase;
   if(endSeen!==stamp){endSeen=stamp;endPeek=true;endHtml=''}   // أول حاجة: الترابيزة مكشوفة عشان تعدّ
   /* لو مستني منك قرار (تنزلوا مع بعض / تختار شريكك) اللوحة تفتح لوحدها مرة */
-  const ask=rot&&((rot.stage==='pair'&&(rot.challenger===v.pid||rot.mate===v.pid)&&!rot.votes[v.pid])||(rot.stage==='choose'&&rot.challenger===v.pid))?stamp+rot.stage:'';
+  const ask=rot&&((rot.stage==='pair'&&(rot.challenger===v.pid||rot.mate===v.pid)&&!rot.votes[v.pid])||((rot.stage==='choose'||rot.stage==='ready')&&rot.challenger===v.pid&&v.you<0))?stamp+rot.stage:'';
   if(ask&&endAsked!==ask){endAsked=ask;endPeek=false;endHtml=''}
   box.hidden=!!lottery||endPeek; bar.hidden=!!lottery||!endPeek;
   const mine=myTeam(v),tie=r.winTeam<0,win=mine>=0&&r.winTeam===mine,final=hud.phase==='gameEnd',watching=v.you<0;
@@ -1198,6 +1212,24 @@ function drawTeams(v){
     if(seated)box.appendChild(button('نرجع للتصويت',()=>act({type:'tback'})));
   }
 }
+let specSig='';
+function drawSpecBar(v){
+  const box=el('specBar'),show=!!v&&(v.phase==='playing'||v.phase==='picking');
+  box.hidden=!show;if(!show){specSig='';return}
+  const bots=v.players.map((p,i)=>p&&p.bot?i:-1).filter(i=>i>=0);
+  const queue=v.specs.findIndex(p=>p.pid===v.pid)+1;
+  const sig=JSON.stringify([v.code,bots,queue,v.players.map(p=>p.name),v.scores]);
+  if(sig===specSig)return;specSig=sig;box.textContent='';
+  if(bots.length){
+    box.appendChild(node('b','','تحب تنزل تلعب دلوقتي؟'));
+    const row=node('div','btns');
+    bots.forEach(s=>row.appendChild(button('مكان '+v.players[s].name,async()=>{if(!await act({type:'take',seat:s}))toast('المكان ده اتاخد')},'')));
+    box.appendChild(row);
+  }else{
+    box.appendChild(node('b','','كل الكراسي عليها ناس'));
+    box.appendChild(node('span','',(queue>1?`ترتيبك في الدور: ${queue}. `:'')+`تنزل لما الجيم يخلص (أول واحد يوصل ${v.target}).`));
+  }
+}
 function refresh(){
   const s=hud,v=last,playing=s.phase!=="menu";
   if(playing){el("menu").hidden=true;el("online").hidden=true}
@@ -1213,6 +1245,7 @@ function refresh(){
   if(s.pendingSide&&s.ends){el("aL").textContent="على الـ "+s.ends.L;el("aR").textContent="على الـ "+s.ends.R;el("actions").style.direction="ltr";el("aL").style.order=s.swapSides?3:1;el("aD").style.order=2;el("aR").style.order=s.swapSides?1:3}
   el("aD").hidden=!(s.canDraw&&!s.drawMode); el("aD").textContent="اسحب من الكومة";
   const watching=playing&&v&&v.you<0;
+  drawSpecBar(watching&&!!room?v:null);
   el("watching").hidden=!watching;
   if(watching)el("watching").textContent="👀 إنت بتتفرج"+(v.specs.length>1?` · ${v.specs.length} مشاهدين`:'');
   if(playing&&v)drawEnd(v);else{el("end").hidden=true;el("endBar").hidden=true;endSound='';endHtml='';endSeen=''}
@@ -1317,7 +1350,7 @@ function drawSeats(v){
   const table=node("div","","دومينو");table.id="oTable";box.appendChild(table);
   v.players.forEach((p,i)=>{
     const rel=v.you>=0?(i-v.you+v.size)%v.size:i;
-    const b=button('',async()=>{err("");if(!await act({type:"sit",seat:i}))err("الكرسي ده اتاخد، اختار غيره")},"chair t"+(v.size===4?i%2:i)+(!p?" free":"")+(i===v.you?" mine":""));
+    const b=button('',async()=>{err("");if(p){if(i!==v.you)err("الكرسي ده قاعد عليه "+p.name+". دوس على كرسي فاضي.");return}if(!await act({type:"sit",seat:i}))err("الكرسي ده اتاخد، اختار غيره")},"chair t"+(v.size===4?i%2:i)+(!p?" free":"")+(i===v.you?" mine":""));
     b.dataset.seat=i;b.style.gridArea=SPOTS[v.size][rel];
     b.appendChild(node("b","",p?(p.gender==='f'?'👩 ':'👨 ')+p.name:"اقعد هنا"));
     let info='';
@@ -1325,13 +1358,14 @@ function drawSeats(v){
     else if(v.you>=0)info=v.size===2?"قصادك":v.size===3?(rel===1?"على يمينك":"على شمالك"):rel===2?"قصادك · شريكك":(rel===1?"على يمينك":"على شمالك")+" · خصم";
     else if(v.size===4){const mate=v.players[(i+2)%4];info=mate?"مع "+mate.name:"الشريك لسه فاضي"}
     else info=p?"":"كرسي فاضي";
-    b.appendChild(node("span","",info));b.disabled=!!p;box.appendChild(b);
+    b.appendChild(node("span","",info));b.setAttribute("aria-disabled",String(!!p));box.appendChild(b);
   });
 }
 function connect(){
   if(stream)stream.close();
   stream=new EventSource(`api/events?code=${room.code}&token=${room.token}`);
   stream.onopen=()=>el("net").hidden=true;
+  stream.addEventListener('moved',()=>{leave(false);showForm();err('إنت دخلت الغرفة من صفحة تانية، فالصفحة دي خرجت منها.')});
   stream.addEventListener('rtc',ev=>Voice.receive(JSON.parse(ev.data)));
   stream.onmessage=ev=>{
     el("net").hidden=true;last=JSON.parse(ev.data);Voice.sync(last);notices(last);
@@ -1363,7 +1397,7 @@ async function roomRequest(url,data){
   const name=el("oName").value.trim(); if(!name){err("اكتب اسمك الأول");el("oName").focus();return}
   store.set("dominoName",name);
   const buttons=[...el("oForm").querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);
-  try{enter(await post(url,{...data,name,gender}))}catch(e){err(e.message)}
+  try{enter(await post(url,{...data,name,gender,dev:deviceId}))}catch(e){err(e.message)}
   buttons.forEach(b=>b.disabled=false);
 }
 function markGender(g){document.querySelectorAll('.gender button').forEach(b=>{const on=b.dataset.g===g;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})}

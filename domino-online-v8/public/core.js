@@ -318,6 +318,10 @@ function createDomino(opts) {
       case 'watch':
         if (room.phase !== 'lobby' || room.specs.includes(p) || room.specs.length >= MAX_SPECS) return false;
         detach(room, p); room.specs.push(p); return true;
+      case 'take': // مشاهد ينزل يلعب مكان بوت وسط الجيم، بنفس ورقه ونقطه
+        if (!['picking', 'playing', 'roundEnd'].includes(room.phase) || s >= 0 || !Number.isInteger(d.seat) || !room.seats[d.seat] || !room.seats[d.seat].bot) return false;
+        say(room, -1, p.name + ' قعد مكان ' + room.seats[d.seat].name, 'info');
+        detach(room, p); room.seats[d.seat] = p; return true;
       case 'gender':
         if (room.phase !== 'lobby' || (d.gender !== 'm' && d.gender !== 'f')) return false;
         p.gender = d.gender; return true;

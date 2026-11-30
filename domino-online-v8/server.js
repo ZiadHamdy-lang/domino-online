@@ -24,9 +24,15 @@ function newCode() {
   let c; do { c = Array.from({ length: 5 }, () => abc[crypto.randomInt(abc.length)]).join(''); } while (rooms.has(c));
   return c;
 }
+const deviceId = d => (typeof d.dev === 'string' && /^[a-z0-9]{12,40}$/.test(d.dev) ? d.dev : '');
+// نفس الجهاز، أو حد بنفس الاسم النت فاصل عنده
+function samePerson(room, d) {
+  const all = game.people(room), dev = deviceId(d), name = cleanName(d.name);
+  return (dev && all.find(q => q.dev === dev)) || all.find(q => !q.online && q.sid > 0 && q.name === name) || null;
+}
 function makePlayer(room, d) {
   const p = game.newPlayer(room, cleanName(d.name), d.gender);
-  Object.assign(p, { token: crypto.randomBytes(18).toString('hex'), res: null, rtcCount: 0, rtcAt: 0 });
+  Object.assign(p, { token: crypto.randomBytes(18).toString('hex'), res: null, rtcCount: 0, rtcAt: 0, dev: deviceId(d) });
   return p;
 }
 const sse = (p, data, event) => { if (p.res) p.res.write((event ? 'event: ' + event + '\n' : '') + 'data: ' + JSON.stringify(data) + '\n\n'); };
@@ -70,7 +76,16 @@ function api(url, d, res) {
   if (url === '/api/join') {
     const room = rooms.get(String(d.code || '').toUpperCase().trim());
     if (!room) return send(res, 404, { error: 'الغرفة دي مش موجودة' });
+    const back = samePerson(room, d);
+    if (back) { // نفس الشخص رجع: ياخد مكانه القديم بدل ما يبقى اتنين
+      if (back.res) { sse(back, {}, 'moved'); close(back); }
+      Object.assign(back, { token: crypto.randomBytes(18).toString('hex'), name: cleanName(d.name), awayAt: Date.now() });
+      broadcast(room);
+      return send(res, 200, { code: room.code, token: back.token });
+    }
     const p = makePlayer(room, d);
+    const names = game.people(room).map(q => q.name);
+    for (let n = 2; names.includes(p.name); n++) p.name = cleanName(d.name).slice(0, 10) + ' ' + n;
     if (!game.add(room, p)) return send(res, 409, { error: 'الغرفة كاملة (حتى كراسي المشاهدين)' });
     broadcast(room);
     return send(res, 200, { code: room.code, token: p.token });
