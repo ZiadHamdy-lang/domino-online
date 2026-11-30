@@ -4,6 +4,7 @@ const { createDomino } = globalThis.DominoCore;
 const PHRASES = ['صباح الفل 😎', 'يلا بسرعة ⏳', 'الله ينور 👏', 'إيه ده! 😂', 'هتخسروا 🔥', 'معلش 🙃'];
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
 const cleanName = v => String(v || '').replace(/[<>&"'\u0000-\u001f‪-‮⁦-⁩]/g, '').trim().slice(0, 12) || 'لاعب';
+const deviceId = d => (typeof d.dev === 'string' && /^[a-z0-9]{12,40}$/.test(d.dev) ? d.dev : '');
 const randomInt = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
 const randomHex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); };
 
@@ -134,7 +135,18 @@ export class DominoRoom {
     if (url.pathname === '/api/join' && request.method === 'POST') {
       if (!room) return json({ error: 'الغرفة دي مش موجودة' }, 404);
       const d = await request.json().catch(() => ({}));
+      const dev = deviceId(d), name = cleanName(d.name);
+      const people = this.game.people(room);
+      const back = (dev && people.find(q => q.dev === dev)) || people.find(q => !q.online && q.sid > 0 && q.name === name) || null;
+      if (back) {
+        for (const old of this.allSockets()) if (this.socketToken(old) === back.token) { try { old.close(4001, 'reconnected'); } catch {} }
+        back.token = randomHex(18); back.name = name; back.awayAt = Date.now(); back.dev = dev || back.dev || '';
+        room.seenAt = Date.now(); await this.save(); this.broadcast();
+        return json({ code: room.code, token: back.token });
+      }
       const p = this.makePlayer(room, d);
+      const names = people.map(q => q.name);
+      for (let n = 2; names.includes(p.name); n++) p.name = name.slice(0, 10) + ' ' + n;
       if (!this.game.add(room, p)) return json({ error: 'الغرفة كاملة (حتى كراسي المشاهدين)' }, 409);
       room.seenAt = Date.now(); await this.save(); this.broadcast();
       return json({ code: room.code, token: p.token });
@@ -174,7 +186,7 @@ export class DominoRoom {
 
   makePlayer(room, d) {
     const p = this.game.newPlayer(room, cleanName(d.name), d.gender);
-    Object.assign(p, { token: randomHex(18), rtcCount: 0, rtcAt: 0 });
+    Object.assign(p, { token: randomHex(18), rtcCount: 0, rtcAt: 0, dev: deviceId(d) });
     return p;
   }
 

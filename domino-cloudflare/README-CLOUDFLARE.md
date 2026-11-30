@@ -28,3 +28,7 @@ npm run dev
 
 ## تحديث v9
 تم دمج تحديثات واجهة v9 مع اتصال WebSocket الخاص بـ Cloudflare Worker. ارفع محتويات هذا المجلد إلى مجلد `domino-cloudflare` في GitHub ثم انتظر النشر التلقائي.
+
+
+## v10 merge
+Uses the v10 game engine and UI while retaining the Cloudflare Worker/WebSocket transport and Durable Objects configuration. Device-based reconnect behavior from v10 is ported into the Durable Object join handler.
